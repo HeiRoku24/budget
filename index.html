@@ -262,11 +262,11 @@ if(W.__gateOn){ document.documentElement.classList.add('gate');
 <div class="sheet" id="sheet"></div>
 <div class="toast" id="toast"></div>
 <div class="ask" id="ask"><div><div id="askt"></div><div class="rowb"><button class="sbtn g" id="askno">아니요</button><button class="sbtn" id="askyes">네</button></div></div></div>
-<input type="file" id="filein" accept=".json,application/json" hidden>
+<input type="file" id="filein" hidden>
 <script src="firebase-config.js" onerror="0"></script>
 <script>
 'use strict';
-const APPV='1.1.0';
+const APPV='1.1.1';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const won=n=>(Math.round(n)||0).toLocaleString('ko-KR');
