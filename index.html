@@ -266,7 +266,7 @@ if(W.__gateOn){ document.documentElement.classList.add('gate');
 <script src="firebase-config.js" onerror="0"></script>
 <script>
 'use strict';
-const APPV='1.2.1';
+const APPV='1.2.2';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const won=n=>(Math.round(n)||0).toLocaleString('ko-KR');
@@ -689,7 +689,7 @@ const Sync={on:false,code:ls.get('code',null),label:'',
     }catch(e){this.st('⚠ 연동 안 됨');console.warn(e)}
   },
   listen(){if(!this.on)return;const fs=this.fs;if(this.unsub)this.unsub();
-    this.unsub=fs.onSnapshot(fs.doc(this.db,'gagyebu',this.docId),async snap=>{
+    this.unsub=fs.onSnapshot(fs.doc(this.db,'gagyebu',this.docId),{includeMetadataChanges:true},async snap=>{
       const d=snap.data();
       if(d&&d.ct){try{const r=await this.unlock(d);const ch=merge(r);if(ch){ls.set('state',S);if(!F)render()}if(newerHere(r))this.push()}catch(e){this.st('⚠ 번호 확인');return}}
       else this.push();
