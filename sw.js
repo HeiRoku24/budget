@@ -1,5 +1,5 @@
 // 앱 화면은 저장해 두고(인터넷 없어도 열림), 인터넷이 되면 항상 새것으로 받음
-const V = 'gagyebu-v1';
+const V = 'gagyebu-v2';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'firebase-config.js', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL).catch(() => {}))); self.skipWaiting(); });
 self.addEventListener('activate', e => {
