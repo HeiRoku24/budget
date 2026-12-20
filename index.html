@@ -266,7 +266,7 @@ if(W.__gateOn){ document.documentElement.classList.add('gate');
 <script src="firebase-config.js" onerror="0"></script>
 <script>
 'use strict';
-const APPV='1.2.0';
+const APPV='1.2.1';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const won=n=>(Math.round(n)||0).toLocaleString('ko-KR');
@@ -612,17 +612,20 @@ document.addEventListener('click',ev=>{
 });
 $('dim').onclick=()=>closeSheet();
 /* 뒤로가기: 앱 안에서 먼저 한 단계씩 돌아가고, 첫 화면에서는 "한 번 더 누르면 닫혀요" 안내 후 2초 안에 또 누르면 닫힘 */
-const Back={armed:false,exitT:0,arm(){if(this.armed)return;try{history.pushState({g:1},'');this.armed=true}catch(e){}}};
-document.addEventListener('pointerdown',()=>Back.arm(),true);
+const Back={armed:false,ok:false,n:0,exitT:0,
+  arm(gesture){if(this.armed&&(this.ok||!gesture))return;try{history.pushState({g:++this.n},'');this.armed=true;this.ok=!!gesture}catch(e){}}};
+/* 크롬은 손가락을 뗀 뒤(클릭)에야 '사용자가 누름'으로 쳐 줌 → 그때 뒤로가기 막이 칸을 넣어야 건너뛰지 않음 */
+document.addEventListener('click',()=>Back.arm(true),true);
+document.addEventListener('touchend',()=>setTimeout(()=>Back.arm(true),0),true);
 window.addEventListener('popstate',e=>{
   const st=e.state||{};
   if($('sheet').classList.contains('on')){closeSheet(true);return}
-  if(st.g||st.s)return;
-  Back.armed=false;
-  if($('ask').classList.contains('on')){$('ask').classList.remove('on');Back.arm();return}
-  if(UI.view!='month'||(!isWide()&&UI.cat)){UI.view='month';UI.cat=null;render();scrollTop();Back.arm();return}
+  if(st.s)return;
+  Back.armed=!!st.g;Back.ok=false;
+  if($('ask').classList.contains('on')){$('ask').classList.remove('on');Back.arm(false);return}
+  if(UI.view!='month'||(!isWide()&&UI.cat)){UI.view='month';UI.cat=null;render();scrollTop();Back.arm(false);return}
   clearTimeout(Back.exitT);toast('뒤로가기를 한 번 더 누르면 가계부가 닫혀요');
-  Back.exitT=setTimeout(()=>Back.arm(),2000);
+  Back.exitT=setTimeout(()=>Back.arm(false),2000);
 });
 $('fab').onclick=()=>openEntry({cat:UI.cat||'food'});
 function scrollTop(){$('p1').scrollTop=0;$('p2').scrollTop=0}
