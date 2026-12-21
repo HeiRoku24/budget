@@ -266,7 +266,7 @@ if(W.__gateOn){ document.documentElement.classList.add('gate');
 <script src="firebase-config.js" onerror="0"></script>
 <script>
 'use strict';
-const APPV='1.2.2';
+const APPV='1.2.3';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const won=n=>(Math.round(n)||0).toLocaleString('ko-KR');
@@ -326,7 +326,8 @@ function calc(expr){
     if(ok)total+=sign*p}
   return Math.round(total);
 }
-const fmtExpr=e=>String(e||'').replace(/\d+/g,d=>Number(d).toLocaleString('ko-KR')).replace(/([+−×])/g,' $1 ');
+const fmtExpr=e=>normExpr(e).replace(/\d+/g,d=>Number(d).toLocaleString('ko-KR')).replace(/([+−×])/g,' $1 ');
+const normExpr=e=>String(e||'').replace(/[,\s]/g,'').replace(/[x*]/gi,'×').replace(/-/g,'−');
 const isSimple=e=>/^\d+$/.test(String(e||''));
 
 /* ── 데이터 도우미 ── */
@@ -341,7 +342,7 @@ function touch(e){e.u=Date.now();return e}
 
 /* ── 화면 그리기 ── */
 const NAV=[['month','📒','이번 달'],['fixed','📌','매달 나가는 돈'],['year','📊','1년 보기'],['set','⚙️','설정']];
-function navHtml(){return NAV.map(([v,i,t])=>`<button data-v="${v}" class="${UI.view==v||(v=='month'&&['note','search'].includes(UI.view))?'on':''}"><b>${i}</b>${t=='매달 나가는 돈'?'고정지출':t}</button>`).join('')}
+function navHtml(){return NAV.map(([v,i,t])=>`<button data-v="${v}" class="${UI.view==v||(v=='month'&&['note','search'].includes(UI.view))||(v=='year'&&UI.view=='ynote')?'on':''}"><b>${i}</b>${t=='매달 나가는 돈'?'고정지출':t}</button>`).join('')}
 const isWide=()=>innerWidth>=820;
 function render(){
   $('tabs').innerHTML=navHtml();$('side').innerHTML=navHtml();
@@ -353,6 +354,7 @@ function render(){
   }else if(UI.view=='fixed'){h1=fixedHtml();if(wide){h2=fixedHelpHtml();two=true}}
   else if(UI.view=='year'){h1=yearHtml();if(wide){h2=yearNoteHtml();two=true}}
   else if(UI.view=='note'){h1=noteHtml()}
+  else if(UI.view=='ynote'){h1=yearNoteHtml().replace('<div class="top">','<button class="back" data-act="yback">‹ 1년 보기</button><div class="top" style="padding-top:8px">')}
   else if(UI.view=='search'){h1=searchHtml()}
   else if(UI.view=='set'){h1=setHtml()}
   p1.innerHTML=h1;p2.innerHTML=h2;$('mainbox').classList.toggle('wide',two);
@@ -501,10 +503,12 @@ function openEntry(o){
 }
 function memoSuggest(){const cnt={};for(const e of liveEntries())if(e.cat==F.cat&&(e.sub||'')==(F.sub||'')&&e.memo&&e.memo!=F.sub)cnt[e.memo]=(cnt[e.memo]||0)+1;return Object.entries(cnt).sort((a,b)=>b[1]-a[1]).slice(0,6).map(x=>x[0])}
 function drawSheet(){
-  const c=catOf(F.cat);const amt=calc(F.expr);
+  F.expr=normExpr(F.expr);const c=catOf(F.cat);const amt=calc(F.expr);
   let h=`<div class="grab"></div>`;
   if(F.mode=='income'){
     h+=`<div class="shd"><span class="dt">💰 ${F.ym?monN(F.ym)+'월 수입':'기본 월 수입'}</span><button data-act="close">✕ 닫기</button></div>`;
+  }else if(F.mode=='fixed'){
+    h+=`<div class="shd"><span class="dt">📌 매달 나가는 돈 ${F.fx?'고치기':'새로 등록'}</span><button data-act="close">✕ 닫기</button></div>`;
   }else{
     h+=`<div class="shd"><span class="dt">📅 ${F.date?dLabel(F.date):monN(F.ym)+'월 (날짜 없음)'} ▾<input type="date" id="fdate" value="${F.date||''}"></span><button data-act="close">✕ 닫기</button></div>`;
   }
@@ -529,7 +533,7 @@ function key(k){
   let e=F.expr;
   if(k=='←')e=e.slice(0,-1);
   else if('+×−'.includes(k)){if(!e)return;if('+×−'.includes(e.slice(-1)))e=e.slice(0,-1);e+=k}
-  else{const last=e.split(/[+×−]/).pop();if(last.length>=10)return;if(last==='0'&&k!='000')e=e.slice(0,-1);if(!last&&k=='000')return;e+=k}
+  else{const last=e.split(/[+×−]/).pop();if(last.length>=10)return;if(last==='0'&&k!='000')e=e.slice(0,-1);if((!last||last==='0')&&k=='000')return;e+=k}
   F.expr=e;drawSheet();
 }
 function saveSheet(){
@@ -552,7 +556,7 @@ function saveSheet(){
   render();toast(`${catOf(e.cat).name}${e.sub?' · '+e.sub:''} ${won(amt)}원 ${isNew?'적었어요':'고쳤어요'}`);
 }
 function openSheet(){$('dim').classList.add('on');$('sheet').classList.add('on');history.pushState({s:1},'')}
-function closeSheet(fromPop){if(!$('sheet').classList.contains('on'))return;$('dim').classList.remove('on');$('sheet').classList.remove('on');F=null;if(!fromPop&&history.state&&history.state.s)history.back()}
+function closeSheet(fromPop){if(!$('sheet').classList.contains('on'))return;$('dim').classList.remove('on');$('sheet').classList.remove('on');F=null;if(!fromPop&&history.state&&history.state.s){Back.skip++;clearTimeout(Back.skipT);Back.skipT=setTimeout(()=>Back.skip=0,1500);history.back()}if(Sync.dirty){Sync.dirty=false;render()}}
 function openFixed(fid){const f=fid?S.fixed[fid]:null;
   F={mode:'fixed',fx:fid||null,id:null,cat:f?.cat||'etc',sub:f?f.sub:'',memo:f?.name||'',expr:f?.expr||'',vary:f?f.vary:false,note:f?.note||''};drawSheet();openSheet()}
 function openCatEdit(cid){const c=catOf(cid);
@@ -593,8 +597,8 @@ document.addEventListener('click',ev=>{
    home(){UI.view='month';UI.cat=null;render();scrollTop()},
    search(){UI.view='search';render();setTimeout(()=>$('q')?.focus(),50)},
    note(){UI.view='note';render();scrollTop()},
-   ynote(){UI.view='note';UI.cat=null;render();$('p1').innerHTML=yearNoteHtml().replace('<div class="top">','<button class="back" data-act="yback">‹ 1년 보기</button><div class="top" style="padding-top:8px">');scrollTop()},
-   yback(){UI.view='year';render()},
+   ynote(){UI.view='ynote';UI.cat=null;render();scrollTop()},
+   yback(){UI.view='year';render();scrollTop()},
    income(){const v=S.income.m[UI.ym];F={mode:'income',ym:UI.ym,expr:v?v.expr:(S.income.expr||String(S.income.def)),hint:'계산식으로 적어도 돼요. 예: 3,291,550 − 147,960'};drawSheet();openSheet()},
    incdef(){F={mode:'income',ym:null,expr:S.income.expr||String(S.income.def)};drawSheet();openSheet()},
    close(){closeSheet()},
@@ -612,22 +616,23 @@ document.addEventListener('click',ev=>{
 });
 $('dim').onclick=()=>closeSheet();
 /* 뒤로가기: 앱 안에서 먼저 한 단계씩 돌아가고, 첫 화면에서는 "한 번 더 누르면 닫혀요" 안내 후 2초 안에 또 누르면 닫힘 */
-const Back={armed:false,ok:false,n:0,exitT:0,
-  arm(gesture){if(this.armed&&(this.ok||!gesture))return;try{history.pushState({g:++this.n},'');this.armed=true;this.ok=!!gesture}catch(e){}}};
+const Back={armed:false,ok:false,n:0,exitT:0,skip:0,skipT:0,
+  arm(gesture){if($('sheet').classList.contains('on'))return;if(this.armed&&(this.ok||!gesture))return;try{history.pushState({g:++this.n},'');this.armed=true;this.ok=!!gesture}catch(e){}}};
 /* 크롬은 손가락을 뗀 뒤(클릭)에야 '사용자가 누름'으로 쳐 줌 → 그때 뒤로가기 막이 칸을 넣어야 건너뛰지 않음 */
 document.addEventListener('click',()=>Back.arm(true),true);
 document.addEventListener('touchend',()=>setTimeout(()=>Back.arm(true),0),true);
 window.addEventListener('popstate',e=>{
   const st=e.state||{};
-  if($('sheet').classList.contains('on')){closeSheet(true);return}
-  if(st.s)return;
+  if(Back.skip>0){Back.skip--;Back.armed=!!st.g;if(!st.g)Back.ok=false;return}
+  if($('sheet').classList.contains('on')){closeSheet(true);Back.armed=!!st.g;if(!st.g)Back.ok=false;return}
   Back.armed=!!st.g;Back.ok=false;
   if($('ask').classList.contains('on')){$('ask').classList.remove('on');Back.arm(false);return}
+  if(UI.view=='ynote'){UI.view='year';render();scrollTop();Back.arm(false);return}
   if(UI.view!='month'||(!isWide()&&UI.cat)){UI.view='month';UI.cat=null;render();scrollTop();Back.arm(false);return}
   clearTimeout(Back.exitT);toast('뒤로가기를 한 번 더 누르면 가계부가 닫혀요');
   Back.exitT=setTimeout(()=>Back.arm(false),2000);
 });
-$('fab').onclick=()=>openEntry({cat:UI.cat||'food'});
+$('fab').onclick=()=>openEntry({cat:UI.cat||(isWide()&&UI.view=='month'?firstCat():'food')});
 function scrollTop(){$('p1').scrollTop=0;$('p2').scrollTop=0}
 function addFixed(f,amount,expr){const e={id:uid(),c:Date.now(),ym:UI.ym,date:null,cat:f.cat,sub:f.sub,memo:f.name,expr:expr||f.expr,amount:amount||f.amount,fid:f.id,del:false};S.entries[e.id]=touch(e);return e}
 function toggleFixed(fid){
@@ -691,7 +696,7 @@ const Sync={on:false,code:ls.get('code',null),label:'',
   listen(){if(!this.on)return;const fs=this.fs;if(this.unsub)this.unsub();
     this.unsub=fs.onSnapshot(fs.doc(this.db,'gagyebu',this.docId),{includeMetadataChanges:true},async snap=>{
       const d=snap.data();
-      if(d&&d.ct){try{const r=await this.unlock(d);const ch=merge(r);if(ch){ls.set('state',S);if(!F)render()}if(newerHere(r))this.push()}catch(e){this.st('⚠ 번호 확인');return}}
+      if(d&&d.ct){try{const r=await this.unlock(d);const ch=merge(r);if(ch){ls.set('state',S);if(!F)render();else this.dirty=true}if(newerHere(r))this.push()}catch(e){this.st('⚠ 번호 확인');return}}
       else this.push();
       this.st(snap.metadata.fromCache?'☁ 연결 대기':'☁ 연동됨');
     },()=>this.st('⚠ 연동 안 됨'))},
