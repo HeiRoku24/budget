@@ -266,7 +266,7 @@ if(W.__gateOn){ document.documentElement.classList.add('gate');
 <script src="firebase-config.js" onerror="0"></script>
 <script>
 'use strict';
-const APPV='1.2.3';
+const APPV='1.2.4';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const won=n=>(Math.round(n)||0).toLocaleString('ko-KR');
@@ -402,7 +402,7 @@ function catHtml(cid){
   return h+'</div>';
 }
 /* 매달 나가는 돈 */
-function fixedList(){return Object.values(S.fixed).filter(f=>!f.del).sort((a,b)=>a.ord-b.ord)}
+function fixedList(){const ci=id=>{const i=S.cats.findIndex(c=>c.id==id);return i<0?999:i};return Object.values(S.fixed).filter(f=>!f.del).sort((a,b)=>ci(a.cat)-ci(b.cat)||a.ord-b.ord)}
 function fixedEntry(fid,ym){return monthEntries(ym).find(e=>e.fid==fid)}
 function lastAmount(f,ym){for(let i=1;i<=12;i++){const e=fixedEntry(f.id,ymAdd(ym,-i));if(e)return e.amount}return 0}
 function fixedHtml(){
