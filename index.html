@@ -266,7 +266,7 @@ if(W.__gateOn){ document.documentElement.classList.add('gate');
 <script src="firebase-config.js" onerror="0"></script>
 <script>
 'use strict';
-const APPV='1.2.4';
+const APPV='1.2.5';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const won=n=>(Math.round(n)||0).toLocaleString('ko-KR');
@@ -404,6 +404,16 @@ function catHtml(cid){
 /* 매달 나가는 돈 */
 function fixedList(){const ci=id=>{const i=S.cats.findIndex(c=>c.id==id);return i<0?999:i};return Object.values(S.fixed).filter(f=>!f.del).sort((a,b)=>ci(a.cat)-ci(b.cat)||a.ord-b.ord)}
 function fixedEntry(fid,ym){return monthEntries(ym).find(e=>e.fid==fid)}
+/* 그 달에 쓸 금액: 그 달만 바꾼 것이 있으면 그것, 없으면 매달 금액 */
+const fixedOf=(f,ym)=>!f.vary&&f.m&&f.m[ym]||{expr:f.expr,amount:f.amount};
+function setFixedMonth(f,ym,expr,amount){const m={...(f.m||{})};if(normExpr(expr)==normExpr(f.expr))delete m[ym];else m[ym]={expr,amount};f.m=m;touch(f)}
+/* 매달 금액과 다르게 저장했을 때: 우선 그 달만 바꿔 두고, 다음 달부터도 바꿀지 물어봄 */
+function askNext(fid,ym,expr,amount){
+  const f=S.fixed[fid],nx=monN(ymAdd(ym,1));
+  ask(`<b>${esc(f.name)} ${won(amount)}원</b><br>다음 달(${nx}월)부터도 이렇게 바꿀까요?<br><span style="color:var(--sub);font-size:15px">'아니요'를 누르면 ${monN(ym)}월만 바뀌어요.</span>`,
+    ()=>{const g=S.fixed[fid];g.expr=expr;g.amount=amount;g.vary=false;const m={...(g.m||{})};for(const k in m)if(k>=ym)delete m[k];g.m=m;touch(g);save();render();toast(`${nx}월부터도 ${won(amount)}원으로 들어가요`)},
+    ()=>toast(`${monN(ym)}월만 바꿨어요`));
+}
 function lastAmount(f,ym){for(let i=1;i<=12;i++){const e=fixedEntry(f.id,ymAdd(ym,-i));if(e)return e.amount}return 0}
 function fixedHtml(){
   const ym=UI.ym;const list=fixedList();let todo=0;
@@ -414,9 +424,9 @@ function fixedHtml(){
     const c=catOf(f.cat);const e=fixedEntry(f.id,ym);
     if(f.cat!=lastCat){h+=`<div class="sec" style="margin-top:8px"><span>${c.icon} ${esc(c.name)}</span></div>`;lastCat=f.cat}
     if(!e&&!f.vary)todo++;
-    const la=f.vary?lastAmount(f,ym):0;
-    const ds=[f.sub&&f.sub!=f.name?f.sub:'',!isSimple(f.expr)&&f.expr?fmtExpr(f.expr):'',f.note?`메모 ${f.note}`:'',f.vary&&!e&&la?`지난번 ${won(la)}`:''].filter(Boolean).join(' · ');
-    h+=`<div class="fx"><button class="ck ${e?'on':''}" data-fx="${f.id}" aria-label="${esc(f.name)} 넣기">${e?'✓':''}</button><div class="mid" data-fxedit="${f.id}"><div class="nm">${esc(f.name)}</div>${ds?`<div class="ds">${esc(ds)}</div>`:''}</div>${e?`<b class="amt">${won(e.amount)}</b>`:f.vary?`<button class="inp" data-fx="${f.id}">금액 입력</button>`:`<b class="amt" style="color:var(--sub)">${won(f.amount)}</b>`}<button class="ed" data-fxedit="${f.id}">고치기</button></div>`;
+    const la=f.vary?lastAmount(f,ym):0;const fo=f.vary&&!e?{expr:''}:e||fixedOf(f,ym);
+    const ds=[f.sub&&f.sub!=f.name?f.sub:'',!isSimple(fo.expr)&&fo.expr?fmtExpr(fo.expr):'',f.note?`메모 ${f.note}`:'',f.vary&&!e&&la?`지난번 ${won(la)}`:''].filter(Boolean).join(' · ');
+    h+=`<div class="fx"><button class="ck ${e?'on':''}" data-fx="${f.id}" aria-label="${esc(f.name)} 넣기">${e?'✓':''}</button><div class="mid" data-fxedit="${f.id}"><div class="nm">${esc(f.name)}</div>${ds?`<div class="ds">${esc(ds)}</div>`:''}</div>${e?`<b class="amt">${won(e.amount)}</b>`:f.vary?`<button class="inp" data-fx="${f.id}">금액 입력</button>`:`<b class="amt" style="color:var(--sub)">${won(fo.amount)}</b>`}<button class="ed" data-fxedit="${f.id}">고치기</button></div>`;
   }
   h+=`<button class="bigbtn" data-act="fxall" ${todo?'':'disabled'}>${todo?`금액이 정해진 ${todo}개 한 번에 넣기`:'금액이 정해진 것은 다 넣었어요 ✓'}</button>
    <button class="line-btn" data-act="fxnew">＋ 매달 나가는 돈 새로 등록</button></div>`;
@@ -545,20 +555,29 @@ function saveSheet(){
     if(!F.memo.trim()){toast('이름을 적어 주세요');$('fmemo')?.focus();return}
     if(!F.vary&&!amt){toast('금액을 눌러 주세요');return}
     const f=F.fx?S.fixed[F.fx]:{id:uid(),ord:Math.max(0,...fixedList().map(x=>x.ord))+1};
-    Object.assign(f,{cat:F.cat,sub:F.sub,name:F.memo.trim(),expr:F.vary?'':F.expr.replace(/[+×−]$/,''),amount:F.vary?0:amt,vary:!!F.vary,note:(F.note||'').trim(),del:false});
-    S.fixed[f.id]=touch(f);save();closeSheet();render();toast('저장했어요');return}
+    const ex=normExpr(F.expr).replace(/[+×−]$/,''),ym=UI.ym;
+    const keep=F.fx&&!f.vary&&!F.vary; // 매달 금액이 정해진 것을 고치는 중
+    Object.assign(f,{cat:F.cat,sub:F.sub,name:F.memo.trim(),vary:!!F.vary,note:(F.note||'').trim(),del:false});
+    if(!keep){f.expr=F.vary?'':ex;f.amount=F.vary?0:amt;f.m={}}
+    S.fixed[f.id]=touch(f);
+    const diff=keep&&ex!=normExpr(f.expr);
+    if(keep){setFixedMonth(f,ym,ex,amt);const e=fixedEntry(f.id,ym);if(e&&normExpr(e.expr)!=ex){e.expr=ex;e.amount=amt;touch(e)}}
+    save();closeSheet();render();if(diff)askNext(f.id,ym,ex,amt);else toast('저장했어요');return}
   if(!amt){toast('금액을 눌러 주세요');return}
   const e=F.id?S.entries[F.id]:{id:uid(),c:Date.now()};
   Object.assign(e,{ym:F.date?ymOf(F.date):F.ym,date:F.date||null,cat:F.cat,sub:F.sub,memo:(F.memo||'').trim(),expr:F.expr.replace(/[+×−]$/,''),amount:amt,fid:F.fid||null,del:false});
   S.entries[e.id]=touch(e);
-  const isNew=!F.id;save();closeSheet();
+  const isNew=!F.id;const fx=e.fid&&S.fixed[e.fid];let next=false;
+  if(fx&&!fx.del&&!fx.vary){setFixedMonth(fx,e.ym,e.expr,amt);next=normExpr(e.expr)!=normExpr(fx.expr)&&!liveEntries().some(x=>x.fid==e.fid&&x.ym>e.ym)}
+  save();closeSheet();
   if(e.ym!=UI.ym)UI.ym=e.ym;
-  render();toast(`${catOf(e.cat).name}${e.sub?' · '+e.sub:''} ${won(amt)}원 ${isNew?'적었어요':'고쳤어요'}`);
+  render();if(next){askNext(e.fid,e.ym,e.expr,amt);return}
+  toast(`${catOf(e.cat).name}${e.sub?' · '+e.sub:''} ${won(amt)}원 ${isNew?'적었어요':'고쳤어요'}`);
 }
 function openSheet(){$('dim').classList.add('on');$('sheet').classList.add('on');history.pushState({s:1},'')}
 function closeSheet(fromPop){if(!$('sheet').classList.contains('on'))return;$('dim').classList.remove('on');$('sheet').classList.remove('on');F=null;if(!fromPop&&history.state&&history.state.s){Back.skip++;clearTimeout(Back.skipT);Back.skipT=setTimeout(()=>Back.skip=0,1500);history.back()}if(Sync.dirty){Sync.dirty=false;render()}}
-function openFixed(fid){const f=fid?S.fixed[fid]:null;
-  F={mode:'fixed',fx:fid||null,id:null,cat:f?.cat||'etc',sub:f?f.sub:'',memo:f?.name||'',expr:f?.expr||'',vary:f?f.vary:false,note:f?.note||''};drawSheet();openSheet()}
+function openFixed(fid){const f=fid?S.fixed[fid]:null;const cur=f&&!f.vary?(fixedEntry(fid,UI.ym)||fixedOf(f,UI.ym)):null;
+  F={mode:'fixed',fx:fid||null,id:null,cat:f?.cat||'etc',sub:f?f.sub:'',memo:f?.name||'',expr:cur?.expr||'',vary:f?f.vary:false,note:f?.note||''};drawSheet();openSheet()}
 function openCatEdit(cid){const c=catOf(cid);
   $('sheet').innerHTML=`<div class="grab"></div><div class="shd"><span class="dt">${c.icon} 항목 고치기</span><button data-act="close">✕ 닫기</button></div>
    <label class="fld"><span>대분류 이름</span><input id="cname" value="${esc(c.name)}" maxlength="12"></label>
@@ -571,7 +590,7 @@ function openCatEdit(cid){const c=catOf(cid);
 /* ── 알림·확인 ── */
 let toastT;
 function toast(msg,undo){const t=$('toast');t.innerHTML=esc(msg)+(undo?' <button id="undo">되돌리기</button>':'');t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),undo?5000:2200);if(undo)$('undo').onclick=()=>{undo();t.classList.remove('on')}}
-function ask(html,yes){$('askt').innerHTML=html;$('ask').classList.add('on');$('askyes').onclick=()=>{$('ask').classList.remove('on');yes()};$('askno').onclick=()=>$('ask').classList.remove('on')}
+function ask(html,yes,no){$('askt').innerHTML=html;$('ask').classList.add('on');$('askyes').onclick=()=>{$('ask').classList.remove('on');yes()};$('askno').onclick=()=>{$('ask').classList.remove('on');no&&no()}}
 
 /* ── 누르기 처리 ── */
 document.addEventListener('click',ev=>{
@@ -634,12 +653,12 @@ window.addEventListener('popstate',e=>{
 });
 $('fab').onclick=()=>openEntry({cat:UI.cat||(isWide()&&UI.view=='month'?firstCat():'food')});
 function scrollTop(){$('p1').scrollTop=0;$('p2').scrollTop=0}
-function addFixed(f,amount,expr){const e={id:uid(),c:Date.now(),ym:UI.ym,date:null,cat:f.cat,sub:f.sub,memo:f.name,expr:expr||f.expr,amount:amount||f.amount,fid:f.id,del:false};S.entries[e.id]=touch(e);return e}
+function addFixed(f,amount,expr){const e={id:uid(),c:Date.now(),ym:UI.ym,date:null,cat:f.cat,sub:f.sub,memo:f.name,expr:expr||fixedOf(f,UI.ym).expr,amount:amount||fixedOf(f,UI.ym).amount,fid:f.id,del:false};S.entries[e.id]=touch(e);return e}
 function toggleFixed(fid){
   const f=S.fixed[fid];const e=fixedEntry(fid,UI.ym);
   if(e){e.del=true;touch(e);save();render();toast(`${f.name} 뺐어요`,()=>{e.del=false;touch(e);save();render()});return}
   if(f.vary){const la=lastAmount(f,UI.ym);openEntry({cat:f.cat,sub:f.sub,memo:f.name,fid:f.id,date:null,hint:la?`지난번 ${f.name}: ${won(la)}원`:''});F.date=null;F.ym=UI.ym;drawSheet();return}
-  addFixed(f);save();render();toast(`${f.name} ${won(f.amount)}원 넣었어요`);
+  const ne=addFixed(f);save();render();toast(`${f.name} ${won(ne.amount)}원 넣었어요`);
 }
 function bindSet(){
   const q=$('q');if(q)q.oninput=()=>{UI.q=q.value;$('sres').innerHTML=searchRes(UI.q.trim())};
